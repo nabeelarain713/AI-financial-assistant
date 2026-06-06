@@ -1,139 +1,259 @@
-# Finance Assistant — AI-powered Personal Finance App
+# AI Financial Assistant
 
-An AI-driven, multi-user personal finance companion built for the Revonix Full Stack AI Engineer assessment.
+An AI-powered personal finance companion built as part of the Revonix Full Stack AI Engineer assessment.
 
-## What it does
+**Live demo:** *(add Vercel URL here once deployed)*
+**Repo:** https://github.com/nabeelarain713/AI-financial-assistant
 
-- **Conversational AI** — Chat with your finances in plain English. Powered by Gemini 2.0 Flash with tool-calling.
-- **Receipt scanning** — Upload a photo of a receipt; the AI extracts and records the transaction.
-- **Spending analysis** — Ask "how much did I spend on groceries last month?" — answers come from SQL, not guesswork.
-- **Subscription detection** — Rule-based detection of recurring charges from your history.
-- **Anomaly flagging** — Statistical Z-score analysis to surface out-of-pattern spending.
-- **Budget tracking** — Set per-category monthly limits and track progress.
-- **User memory** — The assistant remembers context you tell it ("I get paid on the 1st").
-- **CSV import** — Import any bank export CSV; duplicates are automatically skipped.
-- **Demo data** — Load 600+ realistic transactions in one click to explore the app.
+---
 
-## Stack
+## What It Does
+
+A full-stack web app that lets users talk to their financial data in plain English, scan receipts, track budgets, and spot unusual spending — all backed by a real database and a tool-calling AI agent.
+
+- **Conversational AI** — Ask "how much did I spend on groceries last month?" and get exact answers pulled from SQL, not hallucinated.
+- **Receipt scanning** — Upload a photo of a receipt; the AI reads and records it automatically using a vision model.
+- **Transactions page** — Browse, search by merchant, filter by date range and category, delete entries.
+- **Spending analysis** — Category breakdowns, merchant totals, monthly trends.
+- **Subscription detection** — Finds recurring charges automatically from transaction history.
+- **Anomaly flagging** — Z-score analysis surfaces out-of-pattern spending.
+- **Budget tracking** — Set monthly limits per category and track progress.
+- **CSV import** — Import any bank export CSV with automatic duplicate detection.
+- **Demo data** — 600+ realistic transactions loadable in one click.
+- **User memory** — The assistant remembers context you share ("I get paid on the 1st").
+
+---
+
+## Tech Stack
 
 | Layer | Choice | Reason |
 |---|---|---|
-| Frontend + API | Next.js 14 (App Router) | Full-stack in one repo |
+| Frontend + API | Next.js 14 (App Router) | Full-stack in one repo, API routes co-located with UI |
 | Auth | Clerk | Free tier, zero boilerplate, multi-user by default |
-| Database | SQLite via Prisma | Truly local, no cloud DB setup needed |
-| AI | Google Gemini 2.0 Flash | Free tier (1500 req/day), handles text + vision + function calling |
-| Styling | Tailwind CSS | Fast, consistent |
+| Database | SQLite via Prisma | Local, zero setup, instant queries |
+| AI Chat | Groq — `llama-3.3-70b-versatile` | 30 RPM free tier (2× Gemini), fast tool calling |
+| AI Vision | Groq — `llama-4-scout-17b-16e-instruct` | Vision + tool calling in a single API call |
+| Styling | Tailwind CSS | Utility-first, consistent dark UI |
 
-## Quick Start
+---
 
-### 1. Prerequisites
+## Running Locally
 
-- Node.js 18+
-- A [Clerk](https://clerk.com) account (free) — create an app, get your API keys
-- A [Gemini API key](https://aistudio.google.com/app/apikey) (free)
+### Prerequisites
 
-### 2. Clone and install
+- **Node.js 18+** — [nodejs.org](https://nodejs.org)
+- **Clerk account (free)** — [clerk.com](https://clerk.com)
+- **Groq API key (free)** — [console.groq.com/keys](https://console.groq.com/keys)
+
+---
+
+### Step 1 — Clone and install
 
 ```bash
-git clone <repo-url>
-cd ai-financial-assistant
+git clone https://github.com/nabeelarain713/AI-financial-assistant.git
+cd AI-financial-assistant
 npm install
 ```
 
-### 3. Configure environment
+---
 
-Edit `.env.local` and fill in your keys:
+### Step 2 — Create a Clerk application
+
+1. Go to [dashboard.clerk.com](https://dashboard.clerk.com) → **Create application**
+2. Enable **Email** and/or **Google** as sign-in options
+3. Go to **API Keys** and copy both keys:
+   - `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` (starts with `pk_test_...`)
+   - `CLERK_SECRET_KEY` (starts with `sk_test_...`)
+
+---
+
+### Step 3 — Get a Groq API key
+
+1. Go to [console.groq.com/keys](https://console.groq.com/keys)
+2. Click **Create API Key** and copy it (starts with `gsk_...`)
+
+---
+
+### Step 4 — Configure environment variables
+
+Create `.env.local` in the project root:
 
 ```env
-NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_...
-CLERK_SECRET_KEY=sk_test_...
-GEMINI_API_KEY=AIza...
+# Clerk Authentication
+NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_your_key_here
+CLERK_SECRET_KEY=sk_test_your_key_here
+
+NEXT_PUBLIC_CLERK_SIGN_IN_URL=/sign-in
+NEXT_PUBLIC_CLERK_SIGN_UP_URL=/sign-up
+NEXT_PUBLIC_CLERK_AFTER_SIGN_IN_URL=/dashboard
+NEXT_PUBLIC_CLERK_AFTER_SIGN_UP_URL=/dashboard
+
+# Groq API
+GROQ_API_KEY=gsk_your_key_here
+
+# SQLite database (local file — no cloud setup needed)
 DATABASE_URL="file:./dev.db"
 ```
 
-### 4. Set up the database
+Also create `.env` in the project root (used by Prisma CLI):
+
+```env
+DATABASE_URL="file:./dev.db"
+```
+
+---
+
+### Step 5 — Set up the database
 
 ```bash
 npm run db:push
 ```
 
-### 5. Run the dev server
+This creates `prisma/dev.db` with all 7 tables.
+
+---
+
+### Step 6 — Start the dev server
 
 ```bash
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000), sign up, and click **"Load demo data"** on the dashboard.
+Open [http://localhost:3000](http://localhost:3000).
 
-### Optional: Seed via CLI
+---
 
-After signing up, find your Clerk user ID (Clerk dashboard → Users → click your user → copy the ID starting with `user_`), then:
+### Step 7 — Sign up and explore
+
+1. Create an account via the sign-up page
+2. On the dashboard, click **"Load demo data"** for 600+ sample transactions
+3. Try the **Chat** tab — ask anything about your spending
+4. Try the **Transactions** tab — search, filter by date range, delete entries
+5. Upload a receipt image in Chat to test the vision feature
+
+---
+
+## Available Scripts
 
 ```bash
-npx tsx scripts/seed.ts user_abc123...
+npm run dev          # Start development server
+npm run build        # Build for production
+npm run db:push      # Push schema to database
+npm run db:studio    # Open Prisma Studio (visual DB browser)
 ```
 
 ---
 
-## Architecture decisions
+## Project Structure
 
-### Query routing via Gemini tool-calling
+```
+app/
+├── api/
+│   ├── chat/            # AI agent endpoint
+│   ├── dashboard/       # Dashboard summary data
+│   ├── transactions/    # CRUD, search, delete, CSV import
+│   ├── budget/          # Budget management
+│   └── demo-data/       # Demo data loader
+├── dashboard/
+│   ├── page.tsx         # Overview with KPIs, trends, budgets
+│   ├── transactions/    # Full transaction list with filters
+│   ├── chat/            # AI chat interface
+│   ├── import/          # CSV import UI
+│   └── budget/          # Budget management UI
+lib/
+├── agent.ts             # Groq agentic loop + 9 tool declarations
+├── tools/               # Tool implementations
+│   ├── spending.ts      # Transaction queries
+│   ├── summary.ts       # Monthly summaries
+│   ├── subscriptions.ts # Recurring charge detection
+│   ├── anomalies.ts     # Z-score anomaly detection
+│   ├── budget.ts        # Budget CRUD
+│   ├── memory.ts        # User preference storage
+│   └── transactions.ts  # Transaction creation + summary updates
+prisma/
+└── schema.prisma        # 7-table database schema
+```
 
-The central design decision is **not** sending all transactions to the LLM. Instead:
+---
 
-1. The user's message arrives at `/api/chat`
-2. Gemini decides which **tool** to call (spending query, subscription detection, anomaly check, etc.)
-3. The tool executes a targeted SQL query and returns structured data
-4. Gemini formats the response in plain English
+## Approach
 
-This means a simple question like "how much did I spend on groceries?" costs one tool call + one formatting call — not a full context dump.
+### The core design decision: tools over context-stuffing
+
+The most important choice was **not** sending all transactions to the LLM. A naive approach would dump the user's last N transactions into the prompt and ask the model to reason over them. This breaks at scale, wastes tokens, and is inaccurate.
+
+Instead, the app uses a **tool-calling agent loop**:
+
+1. User message arrives at `/api/chat`
+2. The Groq model reads the message and decides which tool to call
+3. The tool runs a targeted SQL query (indexed, fast, exact)
+4. The model formats the SQL result in plain English
+
+A question like "what did I spend on groceries last month?" costs two API calls — one to decide the tool, one to format the answer. It never sends transaction data unless the model specifically requests it.
+
+### 9 tools cover every finance question
+
+| Tool | Purpose |
+|---|---|
+| `query_spending` | Transactions by period, category, merchant — with sort direction (asc/desc) |
+| `get_monthly_summaries` | Pre-aggregated monthly totals for trend questions |
+| `get_financial_summary` | Current month vs last month overview |
+| `detect_subscriptions` | Rule-based recurring charge detection |
+| `detect_anomalies` | Z-score based unusual spending |
+| `check_budget` | Spent vs limit per category |
+| `set_budget` | Create/update monthly budgets |
+| `update_memory` | Persist user preferences for future conversations |
+| `record_transaction` | Log a transaction (called after receipt vision scan) |
 
 ### Pre-computed monthly summaries
 
-On every CSV import or receipt recording, we rebuild a `monthly_summaries` table. This means:
-- "Am I spending more than usual?" reads ~12 rows, not 5,000 transactions
-- Scales to years of history with constant latency
+On every import or receipt recording, totals roll up into a `MonthlySummary` table indexed by `(userId, year, month, category)`. This means:
+- "Am I spending more than usual?" reads ~12 rows, not thousands of transactions
+- Trend queries stay fast as data grows to years of history
 
-### Handling large context
+### Receipt scanning — one model, one call
 
-The `get_monthly_summaries` tool lets the LLM reason over years of data by working with pre-aggregated rows. The `query_spending` tool handles recent/specific lookups with SQL filters. This separates "big picture" from "detail" queries.
+Llama 4 Scout supports both vision and tool calling in the same request. The receipt image is passed directly in the user message content, the model reads it, extracts merchant/amount/date/category, and calls `record_transaction` — all in a single API call.
 
-### Anomaly detection
+### Anomaly detection without ML
 
-Pure statistics — no LLM for this. For each category, we compute mean + standard deviation from the past N months, then flag the current month if spending exceeds `mean + 1.8 * stddev`. Fast, cheap, explainable.
+For each spending category, the app computes mean and standard deviation from the past 6 months, then flags the current month if it exceeds `mean + 1.8 × stddev`. This is fast, cheap, explainable, and has no false positives from model hallucination.
 
-### Subscription detection
+### Subscription detection without ML
 
-Rule-based: find merchants where charges recur at consistent intervals (±5 days) with consistent amounts (±5%). No ML needed — the signal is strong.
+Finds merchants where charges recur at consistent intervals (±5 days) and consistent amounts (±5%). The signal is strong enough that rule-based logic outperforms anything fancier here.
 
-### Receipts
+### Conversation context
 
-Gemini's multimodal capability handles blurry, rotated, or cropped images natively. The system prompt instructs it to extract what it can and record the transaction even with partial data, gracefully noting uncertainty.
-
----
-
-## What was intentionally scoped out
-
-- **Real bank OAuth (Plaid/MX)** — replaced with CSV import and a mock demo dataset. The import route accepts any bank export CSV format with flexible column matching.
-- **Streaming responses** — adds complexity for marginal UX gain in this context.
-- **Push notifications** — would need background jobs (e.g. Inngest or cron). The assistant proactively surfaces budget warnings in-conversation instead.
-- **Vectorstore/RAG** — not needed when SQL aggregations are the right tool. I'd add it if the assistant needed to search transaction *descriptions* full-text.
-- **Unit/integration tests** — given the 6h constraint, I focused on correct architecture over coverage.
+Every message is persisted to SQLite (role, content, timestamp). The `conversationId` is stored in `localStorage` so context survives page refreshes. The last 6 turns are sent to the model on each request — enough for follow-up questions without burning tokens on old context.
 
 ---
 
-## Assumptions
+## Progress
 
-- Positive transaction amounts = expenses; negative = income/refunds
-- All amounts in USD
-- Categories are a fixed enum; the import route auto-detects from merchant name if not provided
-- Clerk manages all auth state; user IDs are stable Clerk user IDs
+The project was built in layers, each commit adding a working slice:
 
-## Trade-offs
+1. **Auth + layout** — Clerk auth, dashboard shell, sidebar navigation
+2. **Database schema** — 7-table Prisma schema with indexes for all common query patterns
+3. **AI agent** — Groq tool-calling loop, all 9 tools, system prompt with user memory
+4. **Dashboard** — KPI cards, monthly trend chart, category breakdown, budget status, recent transactions
+5. **Chat UI** — Message history, image upload, suggested prompts, conversation persistence
+6. **CSV import** — Flexible column matching, auto-category detection, duplicate deduplication
+7. **Transactions page** — Full list with live search, date preset filters (This month / Last 3 months / Custom), category filter, pagination, delete
+8. **Budget page** — Set limits, visual progress bars, over-budget warnings
+9. **Demo data** — 600+ realistic transactions across 6 months and all categories
+10. **Vision** — Receipt image scanning via Llama 4 Scout
+
+---
+
+## Trade-offs and Scoped-Out Items
 
 | Decision | Trade-off |
 |---|---|
-| SQLite (local) vs Supabase | Simpler setup, but can't scale multi-region. Switch `DATABASE_URL` to Postgres for production. |
-| Gemini 2.0 Flash | Free tier has rate limits (15 RPM). For production, paid tier removes this. |
-| Rebuild summaries on import | Simple and correct, but O(n) on transaction count. For millions of transactions, switch to incremental updates. |
-| In-memory conversation history (last 10 messages) | Keeps costs low; older context is lost. For production, use a sliding window with summary compression. |
+| SQLite over cloud DB | Zero setup locally, but needs migration (e.g. Neon) for multi-region deployment |
+| Groq free tier | 30 RPM limit — fine for personal use, paid tier for production |
+| Last 6 turns of context | Keeps costs low; older turns are dropped. A production system would use sliding-window compression |
+| No streaming responses | Adds complexity for marginal UX improvement in this scope |
+| No real bank OAuth (Plaid) | Replaced with CSV import — covers the same data flow without OAuth complexity |
+| No unit tests | Given time constraints, focused on correct architecture and working features over coverage |
+| Images stored as base64 in DB | Simpler for local dev; production would use object storage (S3 / Vercel Blob) |
