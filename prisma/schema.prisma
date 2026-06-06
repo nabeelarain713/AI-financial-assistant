@@ -1,0 +1,92 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id               String           @id // Clerk user ID
+  email            String           @unique
+  memory           String           @default("{}") // JSON: user preferences & context
+  createdAt        DateTime         @default(now())
+  transactions     Transaction[]
+  conversations    Conversation[]
+  budgets          Budget[]
+  monthlySummaries MonthlySummary[]
+}
+
+model Transaction {
+  id          String   @id @default(cuid())
+  userId      String
+  date        DateTime
+  amount      Float    // positive = expense, negative = income/refund
+  merchant    String
+  category    String
+  description String?
+  source      String   @default("manual") // csv | receipt | bank | manual | demo
+  hash        String?  // sha256 of date+amount+merchant for dedup
+
+  createdAt   DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, date])
+  @@index([userId, category])
+  @@index([userId, merchant])
+  @@index([userId, hash])
+}
+
+// Pre-computed monthly rollups — rebuilt on every import
+// Keeps trend queries O(months) instead of O(all transactions)
+model MonthlySummary {
+  id       String @id @default(cuid())
+  userId   String
+  year     Int
+  month    Int
+  category String
+  total    Float
+  count    Int
+
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, year, month, category])
+  @@index([userId, year, month])
+}
+
+model Conversation {
+  id        String    @id @default(cuid())
+  userId    String
+  title     String?
+  messages  Message[]
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  conversationId String
+  role           String       // user | assistant
+  content        String
+  imageData      String?      // base64 image (receipts)
+  toolCalls      String?      // JSON: tool call history for this turn
+  createdAt      DateTime     @default(now())
+
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+}
+
+model Budget {
+  id        String   @id @default(cuid())
+  userId    String
+  category  String
+  limitAmt  Float
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, category])
+}
