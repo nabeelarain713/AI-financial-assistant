@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { UserButton } from "@clerk/nextjs";
-import { LayoutDashboard, MessageSquare, Upload, PiggyBank } from "lucide-react";
+import { LayoutDashboard, MessageSquare, Upload, PiggyBank, List } from "lucide-react";
 import { cn } from "@/lib/cn";
 
 const navItems = [
   { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
+  { href: "/dashboard/transactions", label: "Transactions", icon: List },
   { href: "/dashboard/chat", label: "Chat", icon: MessageSquare },
   { href: "/dashboard/import", label: "Import CSV", icon: Upload },
   { href: "/dashboard/budget", label: "Budgets", icon: PiggyBank },

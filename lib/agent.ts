@@ -1,10 +1,9 @@
-import {
-  GoogleGenerativeAI,
-  SchemaType,
-  type FunctionDeclaration,
-  type Content,
-  type Part,
-} from "@google/generative-ai";
+import Groq from "groq-sdk";
+import type {
+  ChatCompletionMessageParam,
+  ChatCompletionTool,
+  ChatCompletionAssistantMessageParam,
+} from "groq-sdk/resources/chat/completions";
 import { querySpending } from "@/lib/tools/spending";
 import { detectSubscriptions } from "@/lib/tools/subscriptions";
 import { detectAnomalies } from "@/lib/tools/anomalies";
@@ -14,127 +13,156 @@ import { updateMemory } from "@/lib/tools/memory";
 import { createTransaction } from "@/lib/tools/transactions";
 import type { Period } from "@/lib/utils";
 
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!);
+const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
+const MODEL_TEXT   = "llama-3.3-70b-versatile";
+const MODEL_VISION = "meta-llama/llama-4-scout-17b-16e-instruct"; // vision + tool calling
 
-// ── Tool declarations ────────────────────────────────────────────────────────
+// ── Tool declarations (OpenAI format) ───────────────────────────────────────
 
-const TOOL_DECLARATIONS: FunctionDeclaration[] = [
+const TOOLS: ChatCompletionTool[] = [
   {
-    name: "query_spending",
-    description:
-      "Query the user's transaction history. Use for any question about spending amounts, specific purchases, categories, or merchants.",
-    parameters: {
-      type: SchemaType.OBJECT,
-      properties: {
-        period: {
-          type: SchemaType.STRING,
-          description:
-            "Time period: this_month | last_month | last_3_months | last_6_months | this_year | last_year | all_time",
+    type: "function",
+    function: {
+      name: "query_spending",
+      description:
+        "Query the user's transaction history. Use for any question about spending amounts, specific purchases, categories, or merchants.",
+      parameters: {
+        type: "object",
+        properties: {
+          period: {
+            type: "string",
+            description:
+              "Time period: this_month | last_month | last_3_months | last_6_months | this_year | last_year | all_time",
+          },
+          category: {
+            type: "string",
+            description:
+              "Filter by category: groceries | restaurants | utilities | entertainment | transport | subscriptions | health | shopping | income | other",
+          },
+          merchant: { type: "string", description: "Partial merchant name filter" },
+          groupBy: {
+            type: "string",
+            description: "Group results: category | merchant | month",
+          },
+          limit: { description: "Max transactions to return as a plain integer, e.g. 5 (default 15)" },
+          sortBy: { type: "string", description: "Sort by: amount | date" },
+          sortOrder: { type: "string", description: "Sort direction: asc | desc (default desc). Use asc to find smallest/cheapest." },
         },
-        category: {
-          type: SchemaType.STRING,
-          description:
-            "Filter by category: groceries | restaurants | utilities | entertainment | transport | subscriptions | health | shopping | income | other",
+        required: ["period"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "get_monthly_summaries",
+      description:
+        "Get pre-computed monthly spending summaries. Use for trend questions, comparing months, or understanding spending patterns over time.",
+      parameters: {
+        type: "object",
+        properties: {
+          months: { description: "How many past months to include as a plain integer, e.g. 6" },
+          category: { type: "string", description: "Filter to a specific category (optional)" },
         },
-        merchant: { type: SchemaType.STRING, description: "Partial merchant name filter" },
-        groupBy: {
-          type: SchemaType.STRING,
-          description: "Group results: category | merchant | month",
+        required: ["months"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "get_financial_summary",
+      description:
+        "Get a high-level summary of the user's current financial state — current month, vs last month, and overall stats.",
+      parameters: { type: "object", properties: {} },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "detect_subscriptions",
+      description: "Identify recurring subscription charges the user may have forgotten about.",
+      parameters: { type: "object", properties: {} },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "detect_anomalies",
+      description: "Find unusual or out-of-pattern spending compared to the user's history.",
+      parameters: {
+        type: "object",
+        properties: {
+          months: { description: "Months of history to use as baseline as a plain integer, e.g. 6 (default 6)" },
         },
-        limit: { type: SchemaType.INTEGER, description: "Max transactions to return (default 15)" },
-        sortBy: { type: SchemaType.STRING, description: "Sort by: amount | date" },
-      },
-      required: ["period"],
-    },
-  },
-  {
-    name: "get_monthly_summaries",
-    description:
-      "Get pre-computed monthly spending summaries. Use for trend questions, comparing months, or understanding spending patterns over time. Much faster than scanning all transactions.",
-    parameters: {
-      type: SchemaType.OBJECT,
-      properties: {
-        months: { type: SchemaType.INTEGER, description: "How many past months to include" },
-        category: { type: SchemaType.STRING, description: "Filter to a specific category (optional)" },
-      },
-      required: ["months"],
-    },
-  },
-  {
-    name: "get_financial_summary",
-    description: "Get a high-level summary of the user's current financial state — current month, vs last month, and overall stats.",
-    parameters: { type: SchemaType.OBJECT, properties: {} },
-  },
-  {
-    name: "detect_subscriptions",
-    description: "Identify recurring subscription charges the user may have forgotten about.",
-    parameters: { type: SchemaType.OBJECT, properties: {} },
-  },
-  {
-    name: "detect_anomalies",
-    description: "Find unusual or out-of-pattern spending compared to the user's history.",
-    parameters: {
-      type: SchemaType.OBJECT,
-      properties: {
-        months: { type: SchemaType.INTEGER, description: "Months of history to use as baseline (default 6)" },
       },
     },
   },
   {
-    name: "check_budget",
-    description: "Check the user's budget status — how much they've spent vs their limit.",
-    parameters: {
-      type: SchemaType.OBJECT,
-      properties: {
-        category: { type: SchemaType.STRING, description: "Specific category to check, or omit for all" },
-      },
-    },
-  },
-  {
-    name: "set_budget",
-    description: "Create or update a monthly spending budget for a category.",
-    parameters: {
-      type: SchemaType.OBJECT,
-      properties: {
-        category: { type: SchemaType.STRING, description: "The spending category" },
-        limitAmt: { type: SchemaType.NUMBER, description: "Monthly budget limit in dollars" },
-      },
-      required: ["category", "limitAmt"],
-    },
-  },
-  {
-    name: "update_memory",
-    description:
-      "Remember important user preferences or context for future conversations. Use when the user states a preference, pay date, income, or any personal context.",
-    parameters: {
-      type: SchemaType.OBJECT,
-      properties: {
-        key: {
-          type: SchemaType.STRING,
-          description: "A short descriptive key (e.g. pay_date, income, exclude_from_food)",
+    type: "function",
+    function: {
+      name: "check_budget",
+      description: "Check the user's budget status — how much they've spent vs their limit.",
+      parameters: {
+        type: "object",
+        properties: {
+          category: { type: "string", description: "Specific category to check, or omit for all" },
         },
-        value: { type: SchemaType.STRING, description: "The value to remember" },
       },
-      required: ["key", "value"],
     },
   },
   {
-    name: "record_transaction",
-    description:
-      "Record a new transaction. Call this after reading a receipt image, or when the user wants to manually log an expense.",
-    parameters: {
-      type: SchemaType.OBJECT,
-      properties: {
-        merchant: { type: SchemaType.STRING, description: "Merchant or vendor name" },
-        amount: { type: SchemaType.NUMBER, description: "Transaction amount in dollars (positive = expense)" },
-        date: { type: SchemaType.STRING, description: "Date in YYYY-MM-DD format" },
-        category: {
-          type: SchemaType.STRING,
-          description: "Category: groceries | restaurants | utilities | entertainment | transport | subscriptions | health | shopping | other",
+    type: "function",
+    function: {
+      name: "set_budget",
+      description: "Create or update a monthly spending budget for a category.",
+      parameters: {
+        type: "object",
+        properties: {
+          category: { type: "string", description: "The spending category" },
+          limitAmt: { type: "number", description: "Monthly budget limit in dollars" },
         },
-        description: { type: SchemaType.STRING, description: "Optional extra detail" },
+        required: ["category", "limitAmt"],
       },
-      required: ["merchant", "amount", "category"],
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "update_memory",
+      description:
+        "Remember important user preferences or context for future conversations.",
+      parameters: {
+        type: "object",
+        properties: {
+          key: { type: "string", description: "A short descriptive key (e.g. pay_date, income)" },
+          value: { type: "string", description: "The value to remember" },
+        },
+        required: ["key", "value"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "record_transaction",
+      description:
+        "Record a new transaction. Call this after reading a receipt image, or when the user wants to manually log an expense.",
+      parameters: {
+        type: "object",
+        properties: {
+          merchant: { type: "string", description: "Merchant or vendor name" },
+          amount: { description: "Transaction amount in dollars as a plain number, e.g. 50.75" },
+          date: { type: "string", description: "Date in YYYY-MM-DD format" },
+          category: {
+            type: "string",
+            description:
+              "Category: groceries | restaurants | utilities | entertainment | transport | subscriptions | health | shopping | other",
+          },
+          description: { type: "string", description: "Optional extra detail" },
+        },
+        required: ["merchant", "amount", "category"],
+      },
     },
   },
 ];
@@ -153,17 +181,18 @@ async function executeTool(
         category: args.category as string | undefined,
         merchant: args.merchant as string | undefined,
         groupBy: args.groupBy as "category" | "merchant" | "month" | undefined,
-        limit: args.limit as number | undefined,
+        limit: args.limit !== undefined ? parseInt(String(args.limit), 10) : undefined,
         sortBy: args.sortBy as "amount" | "date" | undefined,
+        sortOrder: args.sortOrder as "asc" | "desc" | undefined,
       });
     case "get_monthly_summaries":
-      return getMonthlySummaries(userId, (args.months as number) ?? 6, args.category as string | undefined);
+      return getMonthlySummaries(userId, args.months !== undefined ? parseInt(String(args.months), 10) : 6, args.category as string | undefined);
     case "get_financial_summary":
       return getFinancialSummary(userId);
     case "detect_subscriptions":
       return detectSubscriptions(userId);
     case "detect_anomalies":
-      return detectAnomalies(userId, (args.months as number) ?? 6);
+      return detectAnomalies(userId, args.months !== undefined ? parseInt(String(args.months), 10) : 6);
     case "check_budget":
       return checkBudget(userId, args.category as string | undefined);
     case "set_budget":
@@ -206,79 +235,92 @@ export async function runAgent({
   conversationHistory: AgentMessage[];
   userMemory: Record<string, string>;
 }): Promise<string> {
-  const model = genAI.getGenerativeModel({
-    model: "gemini-2.5-flash",
-    systemInstruction: buildSystemPrompt(userMemory),
-    tools: [{ functionDeclarations: TOOL_DECLARATIONS }],
-    generationConfig: { temperature: 0.2 },
-  });
+  // Llama 4 Scout handles vision + tool calling in one call.
+  // Fall back to the text-only model when no image is attached.
+  const model = imageBase64 ? MODEL_VISION : MODEL_TEXT;
 
-  // Build conversation contents
-  const contents: Content[] = [
-    // Prior turns (last 10 for context, keeps cost low)
+  // Build the user content — plain string for text, array for image+text
+  const userContent: ChatCompletionMessageParam["content"] = imageBase64
+    ? [
+        {
+          type: "image_url" as const,
+          image_url: { url: `data:${imageMimeType ?? "image/jpeg"};base64,${imageBase64}` },
+        },
+        {
+          type: "text" as const,
+          text: `${userMessage}\n\nPlease read this receipt image and record the transaction using the record_transaction tool.`,
+        },
+      ]
+    : userMessage;
+
+  const messages: ChatCompletionMessageParam[] = [
+    { role: "system", content: buildSystemPrompt(userMemory) },
     ...conversationHistory.slice(-6).map((m) => ({
-      role: m.role === "assistant" ? "model" : "user",
-      parts: [{ text: m.content }] as Part[],
+      role: m.role as "user" | "assistant",
+      content: m.content,
     })),
-    // Current user message, with optional image
-    {
-      role: "user" as const,
-      parts: [
-        ...(imageBase64
-          ? [
-              {
-                inlineData: {
-                  mimeType: (imageMimeType ?? "image/jpeg") as string,
-                  data: imageBase64,
-                },
-              } as Part,
-            ]
-          : []),
-        { text: userMessage } as Part,
-      ],
-    },
+    { role: "user" as const, content: userContent },
   ];
 
-  // Agentic loop — max 5 rounds to prevent runaway costs
-  let response = await model.generateContent({ contents });
-  let currentContents = contents;
-
+  // Agentic loop — max 2 rounds of tool calling
   for (let round = 0; round < 2; round++) {
-    const candidate = response.response.candidates?.[0];
-    if (!candidate) break;
+    const response = await groq.chat.completions.create({
+      model,
+      messages,
+      tools: TOOLS,
+      tool_choice: "auto",
+      temperature: 0.2,
+      max_tokens: 1024,
+    });
 
-    const functionCalls = response.response.functionCalls();
-    if (!functionCalls || functionCalls.length === 0) break;
+    const assistantMessage = response.choices[0].message as ChatCompletionAssistantMessageParam;
+    messages.push(assistantMessage);
 
-    // Execute all tool calls (parallel where safe)
-    const toolResults = await Promise.all(
-      functionCalls.map(async (call) => {
+    const toolCalls = assistantMessage.tool_calls;
+    if (!toolCalls || toolCalls.length === 0) {
+      const content = assistantMessage.content;
+      return typeof content === "string"
+        ? content
+        : Array.isArray(content)
+          ? content.map((p) => p.text).join("")
+          : "I was unable to generate a response. Please try again.";
+    }
+
+    // Execute all tool calls, coercing amount to number before passing args
+    await Promise.all(
+      toolCalls.map(async (call) => {
         let result: unknown;
         try {
-          result = await executeTool(userId, call.name, call.args as Record<string, unknown>);
+          const args = JSON.parse(call.function.arguments) as Record<string, unknown>;
+          if (call.function.name === "record_transaction" && args.amount !== undefined) {
+            const n = parseFloat(String(args.amount).replace(/[^0-9.]/g, ""));
+            args.amount = isNaN(n) ? 0 : n;
+          }
+          result = await executeTool(userId, call.function.name, args);
         } catch (err) {
           result = { error: `Tool execution failed: ${err instanceof Error ? err.message : String(err)}` };
         }
-        return {
-          functionResponse: {
-            name: call.name,
-            response: result as Record<string, unknown>,
-          },
-        };
+        messages.push({
+          role: "tool",
+          tool_call_id: call.id,
+          content: JSON.stringify(result),
+        });
       })
     );
-
-    // Append model turn + tool results and continue
-    currentContents = [
-      ...currentContents,
-      { role: "model" as const, parts: candidate.content.parts },
-      { role: "user" as const, parts: toolResults.map((r) => ({ functionResponse: r.functionResponse })) as Part[] },
-    ];
-
-    response = await model.generateContent({ contents: currentContents });
   }
 
-  return response.response.text() || "I was unable to generate a response. Please try again.";
+  // Final response after tool rounds
+  const final = await groq.chat.completions.create({
+    model,
+    messages,
+    temperature: 0.2,
+    max_tokens: 1024,
+  });
+
+  const finalContent = final.choices[0].message.content;
+  return typeof finalContent === "string"
+    ? finalContent
+    : "I was unable to generate a response. Please try again.";
 }
 
 function buildSystemPrompt(memory: Record<string, string>): string {

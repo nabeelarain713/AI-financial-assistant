@@ -30,13 +30,15 @@ export async function createTransaction(userId: string, input: TransactionInput)
     };
   }
 
+  const category = input.category.toLowerCase().trim();
+
   const tx = await prisma.transaction.create({
     data: {
       userId,
       date,
       amount: input.amount,
       merchant: input.merchant.trim(),
-      category: input.category.toLowerCase(),
+      category,
       description: input.description,
       source: input.source ?? "manual",
       hash,
@@ -44,7 +46,7 @@ export async function createTransaction(userId: string, input: TransactionInput)
   });
 
   // Update monthly summary
-  await updateMonthlySummary(userId, date.getFullYear(), date.getMonth() + 1, input.category, input.amount);
+  await updateMonthlySummary(userId, date.getFullYear(), date.getMonth() + 1, category, input.amount);
 
   return {
     success: true,

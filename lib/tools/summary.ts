@@ -91,7 +91,7 @@ export async function getFinancialSummary(userId: string) {
     currentMonth: {
       label: `${currentYear}-${String(currentMonth).padStart(2, "0")}`,
       totalSpend: formatCurrency(currentTotal),
-      topCategories: currentMonthSummaries.slice(0, 5).map((s) => ({
+      topCategories: currentMonthSummaries.map((s) => ({
         category: s.category,
         amount: formatCurrency(s.total),
       })),

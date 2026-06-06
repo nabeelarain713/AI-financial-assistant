@@ -71,14 +71,13 @@ export async function POST(req: Request) {
   } catch (err) {
     console.error("Agent error:", err);
     const errMsg = err instanceof Error ? err.message : String(err);
-    console.error("Agent error message:", errMsg);
 
-    if (errMsg.includes("429") || errMsg.includes("quota") || errMsg.includes("RESOURCE_EXHAUSTED")) {
-      assistantReply = `Gemini API quota/rate limit hit. Raw error: ${errMsg.slice(0, 300)}`;
-    } else if (errMsg.includes("API_KEY") || errMsg.includes("INVALID") || errMsg.includes("403")) {
-      assistantReply = `Invalid or unauthorized Gemini API key. Raw error: ${errMsg.slice(0, 300)}`;
+    if (errMsg.includes("429") || errMsg.includes("rate_limit") || errMsg.includes("Rate limit")) {
+      assistantReply = "Groq rate limit reached. Please wait a moment and try again.";
+    } else if (errMsg.includes("401") || errMsg.includes("invalid_api_key") || errMsg.includes("API key")) {
+      assistantReply = "Invalid Groq API key. Please update GROQ_API_KEY in .env.local with a key from https://console.groq.com/keys";
     } else {
-      assistantReply = `Agent error: ${errMsg.slice(0, 300)}`;
+      assistantReply = `I encountered an error: ${errMsg.slice(0, 200)}`;
     }
   }
 

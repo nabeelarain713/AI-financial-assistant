@@ -30,7 +30,10 @@ export default function ChatPage() {
   ]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
-  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [conversationId, setConversationId] = useState<string | null>(() => {
+    if (typeof window !== "undefined") return localStorage.getItem("conversationId");
+    return null;
+  });
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -88,7 +91,10 @@ export default function ChatPage() {
         body: JSON.stringify({ message: messageText, imageBase64, imageMimeType, conversationId }),
       });
       const data = await res.json();
-      if (data.conversationId) setConversationId(data.conversationId);
+      if (data.conversationId) {
+        setConversationId(data.conversationId);
+        localStorage.setItem("conversationId", data.conversationId);
+      }
       setMessages((prev) => [
         ...prev,
         { role: "assistant", content: data.reply ?? data.error ?? "Something went wrong.", timestamp: new Date() },
@@ -119,7 +125,7 @@ export default function ChatPage() {
         </div>
         <div>
           <p className="text-sm font-semibold text-white">Finance Assistant</p>
-          <p className="text-xs text-slate-500">Powered by Gemini 2.0 Flash</p>
+          <p className="text-xs text-slate-500">Powered by Llama 4 · Groq</p>
         </div>
       </div>
 

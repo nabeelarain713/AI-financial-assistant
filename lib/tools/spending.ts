@@ -8,6 +8,7 @@ export interface SpendingParams {
   groupBy?: "category" | "merchant" | "month";
   limit?: number;
   sortBy?: "amount" | "date";
+  sortOrder?: "asc" | "desc";
 }
 
 export async function querySpending(userId: string, params: SpendingParams) {
@@ -88,10 +89,11 @@ export async function querySpending(userId: string, params: SpendingParams) {
     };
   }
 
+  const dir = params.sortOrder ?? "desc";
   const transactions = await prisma.transaction.findMany({
     where,
     orderBy:
-      params.sortBy === "amount" ? { amount: "desc" } : { date: "desc" },
+      params.sortBy === "amount" ? { amount: dir } : { date: dir },
     take: limit,
     select: {
       id: true,
@@ -108,6 +110,7 @@ export async function querySpending(userId: string, params: SpendingParams) {
     _sum: { amount: true },
     _count: { id: true },
     _max: { amount: true },
+    _min: { amount: true },
   });
 
   return {
@@ -117,6 +120,7 @@ export async function querySpending(userId: string, params: SpendingParams) {
     totalSpend: formatCurrency(aggregate._sum.amount ?? 0),
     transactionCount: aggregate._count.id,
     largestPurchase: formatCurrency(aggregate._max.amount ?? 0),
+    smallestPurchase: formatCurrency(aggregate._min.amount ?? 0),
     transactions: transactions.map((t) => ({
       date: t.date.toISOString().split("T")[0],
       merchant: t.merchant,
